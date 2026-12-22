@@ -16,6 +16,9 @@
   It now controls multiple features that require Java 9 (minSdk 28 on Android)
 
 ### What's New?
+- `uniffi-bindgen generate` reads several library files and generates from their joined
+  metadata, such as one `.rlib` file for each crate of an interface. See also
+  `BindgenLoader::with_further_libraries`.
 - Added `uniffi_parse_rs`, which generates metadata by parsing Rust sources directly.
   This allows using the macros syntax to describe your interface, without requiring you to build the
   library before generating bindings.

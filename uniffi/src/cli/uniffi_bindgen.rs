@@ -98,6 +98,10 @@ enum Commands {
         /// * `src:[crate-name]` to generate from Rust sources
         source: Utf8PathBuf,
 
+        /// More library files, when the source is a library file. The bindings come from the
+        /// joined metadata of all of them, such as one `.rlib` file for each crate.
+        further_libraries: Vec<Utf8PathBuf>,
+
         /// Whether we should exclude dependencies when running "cargo metadata".
         /// This will mean external types may not be resolved if they are implemented in crates
         /// outside of this workspace.
@@ -195,6 +199,7 @@ pub fn run_main() -> anyhow::Result<()> {
             no_format,
             config,
             source,
+            further_libraries,
             crate_name,
             metadata_no_deps,
             features,
@@ -212,6 +217,7 @@ pub fn run_main() -> anyhow::Result<()> {
                 out_dir: out_dir
                     .expect("--out-dir is required when generating {language} bindings"),
                 source,
+                further_libraries,
                 config_override: config,
                 crate_filter: crate_name,
                 metadata_no_deps,

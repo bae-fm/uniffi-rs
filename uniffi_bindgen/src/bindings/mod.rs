@@ -73,7 +73,9 @@ pub fn generate_with_bindgen_paths(
 
     fs::create_dir_all(&options.out_dir)?;
 
-    let loader = BindgenLoader::new(paths, global_config).with_target(options.target.clone());
+    let loader = BindgenLoader::new(paths, global_config)
+        .with_target(options.target.clone())
+        .with_further_libraries(options.further_libraries.clone());
     for language in options.languages.iter() {
         match language {
             TargetLanguage::Swift => {
@@ -99,6 +101,8 @@ pub struct GenerateOptions {
     pub languages: Vec<TargetLanguage>,
     /// Path to the UDL, library file, or "src" to generate using Rust sources
     pub source: Utf8PathBuf,
+    /// More library files, whose metadata joins the source library's
+    pub further_libraries: Vec<Utf8PathBuf>,
     /// Features to enable when generating from Rust sources
     pub features: Vec<String>,
     /// Enable all features when generated from Rust sources

@@ -8,7 +8,7 @@ use std::{
 };
 
 use anyhow::{bail, Context};
-use camino::Utf8Path;
+use camino::{Utf8Path, Utf8PathBuf};
 use uniffi_meta::{
     create_metadata_groups, group_metadata, Metadata, MetadataGroup, MetadataGroupMap,
     NamespaceMetadata,
@@ -26,6 +26,7 @@ pub struct BindgenLoader {
     bindgen_paths: BindgenPaths,
     global_config: GlobalConfig,
     target: Option<String>,
+    further_libraries: Vec<Utf8PathBuf>,
 }
 
 impl BindgenLoader {
@@ -34,11 +35,22 @@ impl BindgenLoader {
             bindgen_paths,
             global_config,
             target: None,
+            further_libraries: Vec::new(),
         }
     }
 
     pub fn with_target(mut self, target: Option<String>) -> Self {
         self.target = target;
+        self
+    }
+
+    /// Load the metadata of more library files with the source library's
+    ///
+    /// The crates of one interface can be in separate libraries, such as one `.rlib` file for
+    /// each crate. Their metadata is joined before it is grouped, so a type that one library's
+    /// crate declares resolves in the others.
+    pub fn with_further_libraries(mut self, further_libraries: Vec<Utf8PathBuf>) -> Self {
+        self.further_libraries = further_libraries;
         self
     }
 
@@ -51,6 +63,8 @@ impl BindgenLoader {
     ///   - A UDL file.  The UDL will be parsed and converted into metadata.
     ///   - The string "src".
     ///     In this case, metadata will be parsed from Rust source files.
+    ///
+    /// The metadata of [Self::with_further_libraries] joins a library source's.
     pub fn load_metadata(&self, source_path: &Utf8Path) -> Result<MetadataGroupMap> {
         self.load_metadata_specialized(source_path, |_, _| Ok(None))
     }
@@ -71,6 +85,11 @@ impl BindgenLoader {
     where
         P: FnOnce(&Utf8Path, &[u8]) -> Result<Option<Vec<Metadata>>>,
     {
+        if !self.further_libraries.is_empty()
+            && (self.is_src(source_path) || self.is_udl(source_path))
+        {
+            bail!("Further libraries join a library source, not {source_path}");
+        }
         if let Some(source_crate) = source_path.as_str().strip_prefix("src:") {
             let mut parser = match &self.target {
                 Some(target) => uniffi_parse_rs::Parser::new(target)?,
@@ -101,12 +120,21 @@ impl BindgenLoader {
             Ok(HashMap::from([(crate_name, group)]))
         } else {
             let data = fs::read(source_path)?;
-            let items = match specialized_parser(source_path, &data)? {
+            let mut items = match specialized_parser(source_path, &data)? {
                 Some(items) => items,
                 None => macro_metadata::extract_from_bytes(&data)?,
             };
             if items.is_empty() {
                 bail!("No UniFFI metadata found in {source_path}");
+            }
+            for library in &self.further_libraries {
+                let data = fs::read(library).with_context(|| format!("reading {library}"))?;
+                let further = macro_metadata::extract_from_bytes(&data)
+                    .with_context(|| format!("reading the metadata of {library}"))?;
+                if further.is_empty() {
+                    bail!("No UniFFI metadata found in {library}");
+                }
+                items.extend(further);
             }
             let mut metadata_groups = create_metadata_groups(&items);
             group_metadata(&mut metadata_groups, items)?;
